@@ -1,10 +1,14 @@
 #include <Geode/Geode.hpp>
 #include <Geode/modify/MenuLayer.hpp>
+#include <Geode/modify/PlayLayer.hpp>
 
 using namespace geode::prelude;
 
-// Applies the slider value to the currently playing background music.
+// True while the menu volume override is in effect.
+static bool s_active = false;
+
 static void applyMenuVolume() {
+	if (!s_active) return;
 	auto engine = FMODAudioEngine::sharedEngine();
 	if (!engine) return;
 
@@ -12,10 +16,22 @@ static void applyMenuVolume() {
 	engine->setBackgroundMusicVolume(vol);
 }
 
+// Puts the music back to the volume set in the game's own options.
+static void restoreNormalVolume() {
+	if (!s_active) return;
+	s_active = false;
+
+	auto engine = FMODAudioEngine::sharedEngine();
+	if (!engine) return;
+
+	engine->setBackgroundMusicVolume(GameManager::sharedState()->m_bgVolume);
+}
+
 class $modify(MenuVolumeLayer, MenuLayer) {
 	bool init() {
 		if (!MenuLayer::init()) return false;
 
+		s_active = true;
 		applyMenuVolume();
 
 		// The game can start/fade the menu music slightly after init,
@@ -26,6 +42,14 @@ class $modify(MenuVolumeLayer, MenuLayer) {
 
 	void reapplyVolume(float) {
 		applyMenuVolume();
+	}
+};
+
+class $modify(MenuVolumePlayLayer, PlayLayer) {
+	bool init(GJGameLevel* level, bool useReplay, bool dontCreateObjects) {
+		// Restore normal music volume before the level music starts.
+		restoreNormalVolume();
+		return PlayLayer::init(level, useReplay, dontCreateObjects);
 	}
 };
 
