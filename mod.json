@@ -1,0 +1,28 @@
+{
+	"geode": "4.0.0",
+	"gd": {
+		"win": "2.2074",
+		"android": "2.2074",
+		"mac": "2.2074",
+		"ios": "2.2074"
+	},
+	"id": "yourname.menu-music-volume",
+	"name": "Menu Music Volume",
+	"version": "v1.0.0",
+	"developer": "yourname",
+	"description": "Adds a slider to control how loud the main menu music is.",
+	"settings": {
+		"volume": {
+			"type": "float",
+			"name": "Menu Music Volume",
+			"description": "Volume of the main menu music, from 0% to 100% of your normal music volume.",
+			"default": 0.5,
+			"min": 0.0,
+			"max": 1.0,
+			"control": {
+				"slider": true,
+				"input": true
+			}
+		}
+	}
+}
