@@ -11,6 +11,10 @@
 	"version": "v1.0.0",
 	"developer": "Gangstaboy12",
 	"description": "Set the menu music volume separately from your in-level music.",
+	"tags": ["music", "enhancement", "customization"],
+	"links": {
+		"source": "https://github.com/bluestackers098-droid/menu-music-volume"
+	},
 	"settings": {
 		"volume": {
 			"type": "float",
