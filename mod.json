@@ -6,16 +6,16 @@
 		"mac": "2.2081",
 		"ios": "2.2081"
 	},
-	"id": "yourname.menu-music-volume",
+	"id": "gangstaboy12.menu-music-volume",
 	"name": "Menu Music Volume",
 	"version": "v1.0.0",
-	"developer": "yourname",
-	"description": "Adds a slider to control how loud the main menu music is.",
+	"developer": "Gangstaboy12",
+	"description": "Set the menu music volume separately from your in-level music.",
 	"settings": {
 		"volume": {
 			"type": "float",
 			"name": "Menu Music Volume",
-			"description": "Volume of the main menu music, from 0% to 100% of your normal music volume.",
+			"description": "How loud the music is on menu screens (main menu, garage, level search and more). Levels and the editor always use your normal music volume from the game's options.",
 			"default": 0.5,
 			"min": 0.0,
 			"max": 1.0,
