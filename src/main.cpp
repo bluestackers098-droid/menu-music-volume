@@ -1,5 +1,6 @@
 #include <Geode/Geode.hpp>
-#include <Geode/modify/CCScheduler.hpp>
+#include <Geode/modify/MenuLayer.hpp>
+#include <cmath>
 
 using namespace geode::prelude;
 
@@ -10,10 +11,12 @@ static bool s_overriding = false;
 static bool s_haveNormal = false;
 static float s_normal = 1.0f;
 
-class $modify(MenuVolumeScheduler, CCScheduler) {
-	void update(float dt) {
-		CCScheduler::update(dt);
-
+// Runs once per frame through a scheduled selector (see MenuLayer::init below).
+// Uses the menu volume on every screen except inside a level or the level
+// editor, where your normal music volume is restored.
+class MenuVolumeTicker : public CCObject {
+public:
+	void tick(float) {
 		auto engine = FMODAudioEngine::sharedEngine();
 		auto director = CCDirector::sharedDirector();
 		auto gm = GameManager::sharedState();
@@ -60,5 +63,23 @@ class $modify(MenuVolumeScheduler, CCScheduler) {
 				s_normal = current;
 			}
 		}
+	}
+};
+
+// Starts the per-frame check once, when the main menu first opens.
+class $modify(MenuVolumeLayer, MenuLayer) {
+	bool init() {
+		if (!MenuLayer::init()) return false;
+
+		static bool s_started = false;
+		if (!s_started) {
+			s_started = true;
+			// Intentionally never released: it has to live as long as the game.
+			auto ticker = new MenuVolumeTicker();
+			CCScheduler::get()->scheduleSelector(
+				schedule_selector(MenuVolumeTicker::tick), ticker, 0.0f, false
+			);
+		}
+		return true;
 	}
 };
