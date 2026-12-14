@@ -1,55 +1,43 @@
 #include <Geode/Geode.hpp>
 #include <Geode/modify/MenuLayer.hpp>
-#include <Geode/modify/PlayLayer.hpp>
 
 using namespace geode::prelude;
 
-// True while the menu volume override is in effect.
-static bool s_active = false;
-
+// Turns down ONLY the menu track. It never touches the game's shared music
+// volume, so level music keeps your normal volume from the game's options.
 static void applyMenuVolume() {
-	if (!s_active) return;
 	auto engine = FMODAudioEngine::sharedEngine();
 	if (!engine) return;
 
 	float vol = static_cast<float>(Mod::get()->getSettingValue<double>("volume"));
-	engine->setBackgroundMusicVolume(vol);
-}
 
-// Puts the music back to the volume set in the game's own options.
-static void restoreNormalVolume() {
-	if (!s_active) return;
-	s_active = false;
+	for (auto const& entry : engine->m_fmodMusic) {
+		int id = entry.first;
 
-	auto engine = FMODAudioEngine::sharedEngine();
-	if (!engine) return;
+		// Only touch the menu loop, never level music.
+		std::string path = engine->getActiveMusic(id);
+		if (path.find("menuLoop") == std::string::npos) continue;
 
-	engine->setBackgroundMusicVolume(GameManager::sharedState()->m_bgVolume);
+		if (auto channel = engine->getActiveMusicChannel(id)) {
+			channel->setVolume(vol);
+		}
+	}
 }
 
 class $modify(MenuVolumeLayer, MenuLayer) {
 	bool init() {
 		if (!MenuLayer::init()) return false;
 
-		s_active = true;
 		applyMenuVolume();
 
-		// The game can start/fade the menu music slightly after init,
-		// so apply the volume again shortly afterwards.
-		this->scheduleOnce(schedule_selector(MenuVolumeLayer::reapplyVolume), 0.5f);
+		// Keep applying it every frame while the main menu is open, in case
+		// the game starts, fades, or resets the music after init.
+		this->schedule(schedule_selector(MenuVolumeLayer::tick), 0.0f);
 		return true;
 	}
 
-	void reapplyVolume(float) {
+	void tick(float) {
 		applyMenuVolume();
-	}
-};
-
-class $modify(MenuVolumePlayLayer, PlayLayer) {
-	bool init(GJGameLevel* level, bool useReplay, bool dontCreateObjects) {
-		// Restore normal music volume before the level music starts.
-		restoreNormalVolume();
-		return PlayLayer::init(level, useReplay, dontCreateObjects);
 	}
 };
 
