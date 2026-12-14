@@ -6,15 +6,24 @@ using namespace geode::prelude;
 // True while the menu volume is being applied.
 static bool s_overriding = false;
 
-// Runs every frame. Uses the menu volume on every screen except inside a
-// level or the level editor, where the game's normal music volume is restored.
+// Your normal (in-level) music volume. Kept up to date while you're in a level.
+static bool s_haveNormal = false;
+static float s_normal = 1.0f;
+
 class $modify(MenuVolumeScheduler, CCScheduler) {
 	void update(float dt) {
 		CCScheduler::update(dt);
 
 		auto engine = FMODAudioEngine::sharedEngine();
 		auto director = CCDirector::sharedDirector();
-		if (!engine || !director) return;
+		auto gm = GameManager::sharedState();
+		if (!engine || !director || !gm) return;
+
+		// Starting guess for the normal volume: the game's saved music setting.
+		if (!s_haveNormal) {
+			s_normal = gm->m_bgVolume;
+			s_haveNormal = true;
+		}
 
 		auto scene = director->getRunningScene();
 		if (!scene) return;
@@ -23,6 +32,8 @@ class $modify(MenuVolumeScheduler, CCScheduler) {
 		if (typeinfo_cast<CCTransitionScene*>(scene)) return;
 
 		bool inLevel =
+			PlayLayer::get() != nullptr ||
+			LevelEditorLayer::get() != nullptr ||
 			scene->getChildByType<PlayLayer>(0) != nullptr ||
 			scene->getChildByType<LevelEditorLayer>(0) != nullptr;
 
@@ -35,11 +46,19 @@ class $modify(MenuVolumeScheduler, CCScheduler) {
 			engine->setBackgroundMusicVolume(vol);
 		}
 		else if (s_overriding) {
+			// Just entered a level: put your normal volume back.
 			s_overriding = false;
-			// The music volume from the game's own options.
-			float normal = GameManager::sharedState()->m_bgVolume;
-			log::info("Entered a level: restoring music volume to {}", normal);
-			engine->setBackgroundMusicVolume(normal);
+			log::info("Entered a level: restoring music volume to {}", s_normal);
+			engine->setBackgroundMusicVolume(s_normal);
+		}
+		else {
+			// In a level and not overriding: whatever the volume is now is your
+			// normal volume (this picks up changes made in the pause menu).
+			float current = engine->m_musicVolume;
+			if (std::abs(current - s_normal) > 0.001f) {
+				log::info("In-level music volume is now {}", current);
+				s_normal = current;
+			}
 		}
 	}
 };
