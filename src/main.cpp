@@ -1,49 +1,43 @@
 #include <Geode/Geode.hpp>
-#include <Geode/modify/MenuLayer.hpp>
+#include <Geode/modify/CCScheduler.hpp>
 
 using namespace geode::prelude;
 
-// Turns down ONLY the menu track. It never touches the game's shared music
-// volume, so level music keeps your normal volume from the game's options.
-static void applyMenuVolume() {
-	auto engine = FMODAudioEngine::sharedEngine();
-	if (!engine) return;
+// True while the menu volume is being applied.
+static bool s_overriding = false;
 
-	float vol = static_cast<float>(Mod::get()->getSettingValue<double>("volume"));
+// Runs every frame. Uses the menu volume while the main menu is on screen,
+// and puts the game's normal music volume back as soon as it isn't.
+class $modify(MenuVolumeScheduler, CCScheduler) {
+	void update(float dt) {
+		CCScheduler::update(dt);
 
-	for (auto const& entry : engine->m_fmodMusic) {
-		int id = entry.first;
+		auto engine = FMODAudioEngine::sharedEngine();
+		auto director = CCDirector::sharedDirector();
+		if (!engine || !director) return;
 
-		// Only touch the menu loop, never level music.
-		std::string path = engine->getActiveMusic(id);
-		if (path.find("menuLoop") == std::string::npos) continue;
+		auto scene = director->getRunningScene();
+		if (!scene) return;
 
-		if (auto channel = engine->getActiveMusicChannel(id)) {
-			channel->setVolume(vol);
+		// In the middle of changing screens: leave the volume alone.
+		if (typeinfo_cast<CCTransitionScene*>(scene)) return;
+
+		bool onMenu = scene->getChildByType<MenuLayer>(0) != nullptr;
+
+		if (onMenu) {
+			if (!s_overriding) {
+				log::info("Main menu opened: applying menu music volume");
+			}
+			s_overriding = true;
+			float vol = static_cast<float>(Mod::get()->getSettingValue<double>("volume"));
+			engine->setBackgroundMusicVolume(vol);
+		}
+		else if (s_overriding) {
+			s_overriding = false;
+			// The music volume from the game's own options.
+			float normal = GameManager::sharedState()->m_bgVolume;
+			log::info("Left main menu: restoring music volume to {}", normal);
+			engine->setBackgroundMusicVolume(normal);
 		}
 	}
-}
-
-class $modify(MenuVolumeLayer, MenuLayer) {
-	bool init() {
-		if (!MenuLayer::init()) return false;
-
-		applyMenuVolume();
-
-		// Keep applying it every frame while the main menu is open, in case
-		// the game starts, fades, or resets the music after init.
-		this->schedule(schedule_selector(MenuVolumeLayer::tick), 0.0f);
-		return true;
-	}
-
-	void tick(float) {
-		applyMenuVolume();
-	}
 };
-
-$execute {
-	// Update the music live while the slider is being moved in settings.
-	listenForSettingChanges<double>("volume", [](double) {
-		applyMenuVolume();
-	});
-}
