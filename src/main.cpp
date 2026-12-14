@@ -6,8 +6,8 @@ using namespace geode::prelude;
 // True while the menu volume is being applied.
 static bool s_overriding = false;
 
-// Runs every frame. Uses the menu volume while the main menu is on screen,
-// and puts the game's normal music volume back as soon as it isn't.
+// Runs every frame. Uses the menu volume on every screen except inside a
+// level or the level editor, where the game's normal music volume is restored.
 class $modify(MenuVolumeScheduler, CCScheduler) {
 	void update(float dt) {
 		CCScheduler::update(dt);
@@ -22,11 +22,13 @@ class $modify(MenuVolumeScheduler, CCScheduler) {
 		// In the middle of changing screens: leave the volume alone.
 		if (typeinfo_cast<CCTransitionScene*>(scene)) return;
 
-		bool onMenu = scene->getChildByType<MenuLayer>(0) != nullptr;
+		bool inLevel =
+			scene->getChildByType<PlayLayer>(0) != nullptr ||
+			scene->getChildByType<LevelEditorLayer>(0) != nullptr;
 
-		if (onMenu) {
+		if (!inLevel) {
 			if (!s_overriding) {
-				log::info("Main menu opened: applying menu music volume");
+				log::info("Menu screen: applying menu music volume");
 			}
 			s_overriding = true;
 			float vol = static_cast<float>(Mod::get()->getSettingValue<double>("volume"));
@@ -36,7 +38,7 @@ class $modify(MenuVolumeScheduler, CCScheduler) {
 			s_overriding = false;
 			// The music volume from the game's own options.
 			float normal = GameManager::sharedState()->m_bgVolume;
-			log::info("Left main menu: restoring music volume to {}", normal);
+			log::info("Entered a level: restoring music volume to {}", normal);
 			engine->setBackgroundMusicVolume(normal);
 		}
 	}
