@@ -4,80 +4,69 @@
 
 using namespace geode::prelude;
 
-// True while the menu volume is being applied.
-static bool s_overriding = false;
+// TODO: cleanup globals later
+static bool in_menu_state = false;
+static bool got_vol = false;
+static float normal_vol = 1.0f;
 
-// Your normal (in-level) music volume. Kept up to date while you're in a level.
-static bool s_haveNormal = false;
-static float s_normal = 1.0f;
-
-// Runs once per frame through a scheduled selector (see MenuLayer::init below).
-// Uses the menu volume on every screen except inside a level or the level
-// editor, where your normal music volume is restored.
 class MenuVolumeTicker : public CCObject {
 public:
-	void tick(float) {
-		auto engine = FMODAudioEngine::sharedEngine();
-		auto director = CCDirector::sharedDirector();
-		auto gm = GameManager::sharedState();
-		if (!engine || !director || !gm) return;
+	void tick(float dt) {
+		auto snd = FMODAudioEngine::sharedEngine();
+		auto dir = CCDirector::sharedDirector();
+		auto gm_inst = GameManager::sharedState();
+		if (!snd || !dir || !gm_inst) return;
 
-		// Starting guess for the normal volume: the game's saved music setting.
-		if (!s_haveNormal) {
-			s_normal = gm->m_bgVolume;
-			s_haveNormal = true;
+		if (!got_vol) {
+			normal_vol = gm_inst->m_bgVolume;
+			got_vol = true;
 		}
 
-		auto scene = director->getRunningScene();
-		if (!scene) return;
+		auto scn = dir->getRunningScene();
+		if (!scn) return;
 
-		// In the middle of changing screens: leave the volume alone.
-		if (typeinfo_cast<CCTransitionScene*>(scene)) return;
+		if (typeinfo_cast<CCTransitionScene*>(scn)) return;
 
-		bool inLevel =
-			PlayLayer::get() != nullptr ||
+		// check if we are actually playing or editing
+		bool playing = PlayLayer::get() != nullptr ||
 			LevelEditorLayer::get() != nullptr ||
-			scene->getChildByType<PlayLayer>(0) != nullptr ||
-			scene->getChildByType<LevelEditorLayer>(0) != nullptr;
+			scn->getChildByType<PlayLayer>(0) != nullptr ||
+			scn->getChildByType<LevelEditorLayer>(0) != nullptr;
 
-		if (!inLevel) {
-			if (!s_overriding) {
+		if (!playing) {
+			if (!in_menu_state) {
 				log::info("Menu screen: applying menu music volume");
 			}
-			s_overriding = true;
-			float vol = static_cast<float>(Mod::get()->getSettingValue<double>("volume"));
-			engine->setBackgroundMusicVolume(vol);
+			in_menu_state = true;
+			float v = (float)Mod::get()->getSettingValue<double>("volume");
+			snd->setBackgroundMusicVolume(v);
 		}
-		else if (s_overriding) {
-			// Just entered a level: put your normal volume back.
-			s_overriding = false;
-			log::info("Entered a level: restoring music volume to {}", s_normal);
-			engine->setBackgroundMusicVolume(s_normal);
+		else if (in_menu_state) {
+			in_menu_state = false;
+			log::info("Entered a level: restoring music volume to {}", normal_vol);
+			snd->setBackgroundMusicVolume(normal_vol);
 		}
 		else {
-			// In a level and not overriding: whatever the volume is now is your
-			// normal volume (this picks up changes made in the pause menu).
-			float current = engine->m_musicVolume;
-			if (std::abs(current - s_normal) > 0.001f) {
-				log::info("In-level music volume is now {}", current);
-				s_normal = current;
+			float cur = snd->m_musicVolume;
+			// floating point diff check
+			if (std::abs(cur - normal_vol) > 0.001f) {
+				log::info("In-level music volume is now {}", cur);
+				normal_vol = cur;
 			}
 		}
 	}
 };
 
-// Starts the per-frame check once, when the main menu first opens.
 class $modify(MenuVolumeLayer, MenuLayer) {
 	bool init() {
 		if (!MenuLayer::init()) return false;
 
-		static bool s_started = false;
-		if (!s_started) {
-			s_started = true;
-			// Intentionally never released: it has to live as long as the game.
-			auto ticker = new MenuVolumeTicker();
+		static bool init_done = false;
+		if (!init_done) {
+			init_done = true;
+			auto tkr = new MenuVolumeTicker();
 			CCScheduler::get()->scheduleSelector(
-				schedule_selector(MenuVolumeTicker::tick), ticker, 0.0f, false
+				schedule_selector(MenuVolumeTicker::tick), tkr, 0.0f, false
 			);
 		}
 		return true;
